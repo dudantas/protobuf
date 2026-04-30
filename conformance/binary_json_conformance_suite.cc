@@ -3390,6 +3390,14 @@ void BinaryAndJsonConformanceSuiteImpl<
 
 template <typename MessageType>
 void BinaryAndJsonConformanceSuiteImpl<MessageType>::RunJsonTestsForStruct() {
+  auto str_repeat = [](absl::string_view s, int count) {
+    std::string result;
+    for (int i = 0; i < count; ++i) {
+      absl::StrAppend(&result, s);
+    }
+    return result;
+  };
+
   RunValidJsonTest("Struct", REQUIRED,
                    R"({
         "optionalStruct": {
@@ -3471,10 +3479,62 @@ void BinaryAndJsonConformanceSuiteImpl<MessageType>::RunJsonTestsForStruct() {
     }
   }
       )");
+
+  std::string deep_json = R"({"optionalStruct": {)";
+  std::string deep_proto = "optional_struct: {\n";
+  constexpr int kDepth = 25;
+  absl::StrAppend(&deep_json, str_repeat(R"("n": {)", kDepth), R"("value": 1)",
+                  std::string(kDepth, '}'), "}}");
+  absl::StrAppend(&deep_proto,
+                  str_repeat("  fields: {\n"
+                             "    key: \"n\"\n"
+                             "    value: {\n"
+                             "      struct_value: {\n",
+                             kDepth),
+                  "        fields: {\n"
+                  "          key: \"value\"\n"
+                  "          value: { number_value: 1 }\n"
+                  "        }\n",
+                  str_repeat("      }\n"
+                             "    }\n"
+                             "  }\n",
+                             kDepth),
+                  "}\n");
+
+  RunValidJsonTest("StructDeepNesting25", REQUIRED, deep_json, deep_proto);
+
+  {
+    std::string deep_json = R"({"optionalStruct": {)";
+    constexpr int kDepth = 90;
+    absl::StrAppend(&deep_json, str_repeat(R"("n": {)", kDepth));
+    absl::StrAppend(&deep_json, R"("value": 1)", std::string(kDepth, '}'),
+                    "}}");
+
+    ExpectParseFailureForJson("StructDeepNesting90InJsonButDeeperInBinary",
+                              REQUIRED, deep_json);
+  }
+
+  {
+    std::string deep_json = R"({"optionalStruct": {)";
+    constexpr int kDepth = 200;
+    absl::StrAppend(&deep_json, str_repeat(R"("n": {)", kDepth));
+    absl::StrAppend(&deep_json, R"("value": 1)", std::string(kDepth, '}'),
+                    "}}");
+
+    ExpectParseFailureForJson("StructDeepNesting200", REQUIRED, deep_json);
+  }
 }
 
 template <typename MessageType>
 void BinaryAndJsonConformanceSuiteImpl<MessageType>::RunJsonTestsForValue() {
+  auto str_repeat = [](absl::string_view s, int count) {
+    std::string result;
+    for (int i = 0; i < count; ++i) {
+      absl::StrAppend(&result, s);
+    }
+    return result;
+  };
+
   RunValidJsonTest("ValueAcceptInteger", REQUIRED, R"({"optionalValue": 1})",
                    "optional_value: { number_value: 1}");
   RunValidJsonTest("ValueAcceptFloat", REQUIRED, R"({"optionalValue": 1.5})",
@@ -3561,6 +3621,42 @@ void BinaryAndJsonConformanceSuiteImpl<MessageType>::RunJsonTestsForValue() {
                                 "optional_value: { number_value: nan}");
   ExpectSerializeFailureForJson("ValueRejectInfNumberValue", RECOMMENDED,
                                 "optional_value: { number_value: inf}");
+
+  {
+    std::string deep_json = R"({"optionalValue": )";
+    std::string deep_proto = "optional_value: {\n";
+    constexpr int kDepth = 25;
+    absl::StrAppend(&deep_json, std::string(kDepth, '['), "1",
+                    std::string(kDepth, ']'), "}");
+    absl::StrAppend(&deep_proto,
+                    str_repeat("  list_value: {\n"
+                               "    values: {\n",
+                               kDepth),
+                    "      number_value: 1\n",
+                    str_repeat("    }\n"
+                               "  }\n",
+                               kDepth),
+                    "}\n");
+
+    RunValidJsonTest("ListValueDeepNesting", REQUIRED, deep_json, deep_proto);
+  }
+  {
+    std::string deep_json = R"({"optionalValue": )";
+    constexpr int kDepth = 90;
+    absl::StrAppend(&deep_json, std::string(kDepth, '['), "1",
+                    std::string(kDepth, ']'), "}");
+
+    ExpectParseFailureForJson("ListValueDeepNesting90InJsonButDeeperInBinary",
+                              REQUIRED, deep_json);
+  }
+  {
+    std::string deep_json = R"({"optionalValue": )";
+    constexpr int kDepth = 200;
+    absl::StrAppend(&deep_json, std::string(kDepth, '['), "1",
+                    std::string(kDepth, ']'), "}");
+
+    ExpectParseFailureForJson("ListValueDeepNesting200", REQUIRED, deep_json);
+  }
 }
 
 template <typename MessageType>
