@@ -24,22 +24,30 @@ if(CMAKE_BUILD_TYPE STREQUAL Debug)
   # attach debug postfix only in debug mode
   set(protobuf_LIBRARY_POSTFIX ${protobuf_DEBUG_POSTFIX})
 endif()
-configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/protobuf.pc.cmake
-               ${CMAKE_CURRENT_BINARY_DIR}/protobuf.pc @ONLY)
-configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/protobuf-lite.pc.cmake
-               ${CMAKE_CURRENT_BINARY_DIR}/protobuf-lite.pc @ONLY)
-if (protobuf_BUILD_LIBUPB)
+
+set(_protobuf_pkg_config_files)
+if (TARGET libprotobuf)
+  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/protobuf.pc.cmake
+                 ${CMAKE_CURRENT_BINARY_DIR}/protobuf.pc @ONLY)
+  list(APPEND _protobuf_pkg_config_files ${CMAKE_CURRENT_BINARY_DIR}/protobuf.pc)
+endif()
+if (TARGET libprotobuf-lite)
+  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/protobuf-lite.pc.cmake
+                 ${CMAKE_CURRENT_BINARY_DIR}/protobuf-lite.pc @ONLY)
+  list(APPEND _protobuf_pkg_config_files ${CMAKE_CURRENT_BINARY_DIR}/protobuf-lite.pc)
+endif()
+if (TARGET libupb)
   configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/upb.pc.cmake
                 ${CMAKE_CURRENT_BINARY_DIR}/upb.pc @ONLY)
+  list(APPEND _protobuf_pkg_config_files ${CMAKE_CURRENT_BINARY_DIR}/upb.pc)
 endif ()
 
-set(_protobuf_libraries libprotobuf-lite libprotobuf)
-if (protobuf_BUILD_LIBPROTOC)
-    list(APPEND _protobuf_libraries libprotoc)
-endif (protobuf_BUILD_LIBPROTOC)
-if (protobuf_BUILD_LIBUPB)
-  list(APPEND _protobuf_libraries libupb)
-endif ()
+set(_protobuf_libraries)
+foreach(_library libprotobuf-lite libprotobuf libprotoc libupb)
+  if (TARGET ${_library})
+    list(APPEND _protobuf_libraries ${_library})
+  endif()
+endforeach()
 
 foreach(_library ${_protobuf_libraries})
   if (UNIX AND NOT APPLE)
@@ -56,16 +64,21 @@ foreach(_library ${_protobuf_libraries})
 endforeach()
 
 if (protobuf_BUILD_PROTOC_BINARIES)
-  set(_protobuf_binaries protoc)
-  install(TARGETS protoc EXPORT protobuf-targets
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT protoc
-    BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT protoc)
+  set(_protobuf_binaries)
+  if (TARGET protoc)
+    list(APPEND _protobuf_binaries protoc)
+    install(TARGETS protoc EXPORT protobuf-targets
+      RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT protoc
+      BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT protoc)
+  endif()
   if (protobuf_BUILD_LIBUPB)
     foreach (generator upb upbdefs upb_minitable)
-      list(APPEND _protobuf_binaries protoc-gen-${generator})
-      install(TARGETS protoc-gen-${generator} EXPORT protobuf-targets
-        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT upb-generators
-        BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT upb-generators)
+      if (TARGET protoc-gen-${generator})
+        list(APPEND _protobuf_binaries protoc-gen-${generator})
+        install(TARGETS protoc-gen-${generator} EXPORT protobuf-targets
+          RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT upb-generators
+          BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT upb-generators)
+      endif()
     endforeach ()
   endif ()
   foreach (binary IN LISTS _protobuf_binaries)
@@ -79,9 +92,8 @@ if (protobuf_BUILD_PROTOC_BINARIES)
   endforeach ()
 endif (protobuf_BUILD_PROTOC_BINARIES)
 
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/protobuf.pc ${CMAKE_CURRENT_BINARY_DIR}/protobuf-lite.pc DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
-if (protobuf_BUILD_LIBUPB)
-  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/upb.pc DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+if (_protobuf_pkg_config_files)
+  install(FILES ${_protobuf_pkg_config_files} DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 endif ()
 
 include(${protobuf_SOURCE_DIR}/src/file_lists.cmake)
